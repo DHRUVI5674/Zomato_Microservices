@@ -4,7 +4,7 @@ const amqp = require("amqplib");
 let connection = null;
 let channel = null;
 
-const QUEUE = "order_events";
+const EXCHANGE = "zomato.order.events";
 
 const connectRabbitMQ = async () => {
     try {
@@ -18,7 +18,7 @@ const connectRabbitMQ = async () => {
 
         channel = await connection.createChannel();
 
-        await channel.assertQueue(QUEUE, {
+        await channel.assertExchange(EXCHANGE, "topic", {
             durable: true
         });
 
@@ -79,5 +79,5 @@ module.exports = {
     connectRabbitMQ,
     getChannel,
     closeRabbitMQ,
-    QUEUE
+    EXCHANGE
 };

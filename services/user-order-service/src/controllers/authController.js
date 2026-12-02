@@ -3,15 +3,26 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const { pool } = require("../config/db");
 
+// GENERATE JWT TOKEN
+const generateToken = (user) => {
+    return jwt.sign(
+        {
+            id: user.id,
+            email: user.email
+        },
+        process.env.JWT_SECRET,
+        {
+            expiresIn: "1d"
+        }
+    );
+};
+
+
 // REGISTER USER
 const register = async (req, res) => {
     try {
-        console.log("REGISTER CONTROLLER CALLED");
-        console.log("Request body:", req.body);
-
         const { name, email, password } = req.body;
 
-        // Validate fields
         if (!name || !email || !password) {
             return res.status(400).json({
                 success: false,
@@ -21,6 +32,13 @@ const register = async (req, res) => {
 
         const cleanName = name.trim();
         const cleanEmail = email.trim().toLowerCase();
+
+        if (cleanName.length < 3) {
+            return res.status(400).json({
+                success: false,
+                message: "Name must be at least 3 characters"
+            });
+        }
 
         if (password.length < 6) {
             return res.status(400).json({
@@ -45,7 +63,7 @@ const register = async (req, res) => {
         // Hash password
         const hashedPassword = await bcrypt.hash(password, 10);
 
-        // Insert user into PostgreSQL
+        // Insert user
         const result = await pool.query(
             `INSERT INTO users (name, email, password)
              VALUES ($1, $2, $3)
@@ -53,20 +71,24 @@ const register = async (req, res) => {
             [cleanName, cleanEmail, hashedPassword]
         );
 
-        console.log("USER CREATED:", result.rows[0]);
+        const user = result.rows[0];
+
+        // Generate JWT
+        const token = generateToken(user);
 
         return res.status(201).json({
-            success: true,
-            message: "User registered successfully",
-            user: result.rows[0]
-        });
+    success: true,
+    message: `User registered successfully. Your token: ${token}`,
+    user,
+    token
+});
 
     } catch (error) {
         console.error("REGISTER ERROR:", error);
 
         return res.status(500).json({
             success: false,
-            message: error.message || "Registration failed"
+            message: "Registration failed"
         });
     }
 };
@@ -86,8 +108,9 @@ const login = async (req, res) => {
 
         const cleanEmail = email.trim().toLowerCase();
 
+        // Find user
         const result = await pool.query(
-            "SELECT * FROM users WHERE email = $1",
+            "SELECT id, name, email, password FROM users WHERE email = $1",
             [cleanEmail]
         );
 
@@ -100,6 +123,7 @@ const login = async (req, res) => {
 
         const user = result.rows[0];
 
+        // Compare password
         const passwordMatch = await bcrypt.compare(
             password,
             user.password
@@ -112,32 +136,30 @@ const login = async (req, res) => {
             });
         }
 
-        const token = jwt.sign(
-            {
-                id: user.id,
-                email: user.email
-            },
-            process.env.JWT_SECRET,
-            {
-                expiresIn: "1d"
-            }
-        );
+        // Generate JWT
+        const token = generateToken(user);
 
         return res.status(200).json({
-            success: true,
-            message: "Login successful",
-            token
-        });
+    success: true,
+    message: `Login successful. Your token: ${token}`,
+    user: {
+        id: user.id,
+        name: user.name,
+        email: user.email
+    },
+    token
+});
 
     } catch (error) {
         console.error("LOGIN ERROR:", error);
 
         return res.status(500).json({
             success: false,
-            message: error.message || "Login failed"
+            message: "Login failed"
         });
     }
 };
+
 
 module.exports = {
     register,

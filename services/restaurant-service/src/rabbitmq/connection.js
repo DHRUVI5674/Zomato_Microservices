@@ -1,83 +1,67 @@
-
 const amqp = require("amqplib");
 
 let connection = null;
 let channel = null;
 
+const EXCHANGE = "zomato.order.events";
 const QUEUE = "order_events";
 
 const connectRabbitMQ = async () => {
-    try {
-        const rabbitmqUrl = process.env.RABBITMQ_URL;
+  try {
+    const rabbitmqUrl = process.env.RABBITMQ_URL;
 
-        if (!rabbitmqUrl) {
-            throw new Error("RABBITMQ_URL is missing in .env");
-        }
-
-        connection = await amqp.connect(rabbitmqUrl);
-
-        channel = await connection.createChannel();
-
-        await channel.assertQueue(QUEUE, {
-            durable: true
-        });
-
-        connection.on("error", (error) => {
-            console.error(
-                "RabbitMQ connection error:",
-                error.message
-            );
-        });
-
-        connection.on("close", () => {
-            console.error("RabbitMQ connection closed");
-
-            channel = null;
-            connection = null;
-        });
-
-        console.log("RabbitMQ connected successfully!");
-
-        return channel;
-
-    } catch (error) {
-        channel = null;
-        connection = null;
-
-        console.error(
-            "RabbitMQ connection failed:",
-            error.message
-        );
-
-        // Keep the server running without RabbitMQ
-        return null;
+    if (!rabbitmqUrl) {
+      throw new Error("RABBITMQ_URL is missing in .env");
     }
+
+    connection = await amqp.connect(rabbitmqUrl);
+    channel = await connection.createChannel();
+
+    await channel.assertExchange(EXCHANGE, "topic", { durable: true });
+    await channel.assertQueue(QUEUE, { durable: true });
+    await channel.bindQueue(QUEUE, EXCHANGE, "order.*");
+
+    connection.on("error", (error) => {
+      console.error("RabbitMQ connection error:", error.message);
+    });
+
+    connection.on("close", () => {
+      console.error("RabbitMQ connection closed");
+      channel = null;
+      connection = null;
+    });
+
+    console.log("Restaurant Service connected to RabbitMQ");
+    return channel;
+  } catch (error) {
+    channel = null;
+    connection = null;
+    console.error("RabbitMQ connection failed:", error.message);
+    throw error;
+  }
 };
 
 const getChannel = () => channel;
 
 const closeRabbitMQ = async () => {
-    try {
-        if (channel) {
-            await channel.close();
-            channel = null;
-        }
-
-        if (connection) {
-            await connection.close();
-            connection = null;
-        }
-
-        console.log("RabbitMQ connection closed successfully");
-
-    } catch (error) {
-        console.error("Error closing RabbitMQ:", error.message);
+  try {
+    if (channel) {
+      await channel.close();
+      channel = null;
     }
+    if (connection) {
+      await connection.close();
+      connection = null;
+    }
+  } catch (error) {
+    console.error("Error closing RabbitMQ:", error.message);
+  }
 };
 
 module.exports = {
-    connectRabbitMQ,
-    getChannel,
-    closeRabbitMQ,
-    QUEUE
+  connectRabbitMQ,
+  getChannel,
+  closeRabbitMQ,
+  EXCHANGE,
+  QUEUE
 };

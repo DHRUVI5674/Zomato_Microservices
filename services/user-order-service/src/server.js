@@ -1,14 +1,7 @@
 
-require("dotenv").config();
-
-const express = require("express");
-const cors = require("cors");
-
-const { connectDB, pool } = require("./config/db");
-// const { Pool } = require("pg");
 const path = require("path");
 
-// Load environment variables
+// Load environment variables FIRST
 const dotenvResult = require("dotenv").config({
     path: path.join(__dirname, "../.env")
 });
@@ -17,6 +10,11 @@ if (dotenvResult.error) {
     console.error("Could not load .env:", dotenvResult.error.message);
     process.exit(1);
 }
+
+const express = require("express");
+const cors = require("cors");
+
+const { connectDB, pool } = require("./config/db");
 
 const {
     connectRabbitMQ,

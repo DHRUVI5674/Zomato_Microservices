@@ -1,6 +1,6 @@
 const {
   getChannel,
-  QUEUE
+  EXCHANGE
 } = require("./connection");
 
 const publishOrderEvent = (event) => {
@@ -12,8 +12,9 @@ const publishOrderEvent = (event) => {
     );
   }
 
-  channel.sendToQueue(
-    QUEUE,
+  channel.publish(
+    EXCHANGE,
+    event.type,
     Buffer.from(
       JSON.stringify(event)
     ),

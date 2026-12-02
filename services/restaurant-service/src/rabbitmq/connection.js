@@ -7,36 +7,70 @@ const EXCHANGE = "zomato.order.events";
 const QUEUE = "order_events";
 
 const connectRabbitMQ = async () => {
-  try {
-    const rabbitmqUrl = process.env.RABBITMQ_URL;
+  if (channel) {
+    return channel;
+  }
 
-    if (!rabbitmqUrl) {
-      throw new Error("RABBITMQ_URL is missing in .env");
+  try {
+    const rabbitUrl = process.env.RABBITMQ_URL?.trim();
+
+    if (!rabbitUrl) {
+      throw new Error("RABBITMQ_URL missing from .env");
     }
 
-    connection = await amqp.connect(rabbitmqUrl);
+    const parsedUrl = new URL(rabbitUrl);
+
+    if (parsedUrl.protocol !== "amqps:") {
+      throw new Error("CloudAMQP requires an amqps:// URL");
+    }
+
+    if (!parsedUrl.username || !parsedUrl.password) {
+      throw new Error("RabbitMQ username or password missing");
+    }
+
+    console.log("Connecting to CloudAMQP...");
+    console.log("Host:", parsedUrl.hostname);
+
+    connection = await amqp.connect(rabbitUrl, {
+      timeout: 15000
+    });
+
     channel = await connection.createChannel();
 
-    await channel.assertExchange(EXCHANGE, "topic", { durable: true });
-    await channel.assertQueue(QUEUE, { durable: true });
+    await channel.assertExchange(EXCHANGE, "topic", {
+      durable: true
+    });
+
+    await channel.assertQueue(QUEUE, {
+      durable: true
+    });
+
     await channel.bindQueue(QUEUE, EXCHANGE, "order.*");
 
     connection.on("error", (error) => {
-      console.error("RabbitMQ connection error:", error.message);
+      console.error("RabbitMQ error:", error.message);
     });
 
     connection.on("close", () => {
-      console.error("RabbitMQ connection closed");
-      channel = null;
+      console.log("RabbitMQ connection closed");
       connection = null;
+      channel = null;
     });
 
-    console.log("Restaurant Service connected to RabbitMQ");
+    channel.on("error", (error) => {
+      console.error("RabbitMQ channel error:", error.message);
+    });
+
+    console.log("CloudAMQP connected successfully!");
+    console.log("Queue ready:", QUEUE);
+
     return channel;
   } catch (error) {
+    console.error("CloudAMQP connection failed:", error.message);
+
     channel = null;
     connection = null;
-    console.error("RabbitMQ connection failed:", error.message);
+
     throw error;
   }
 };
@@ -44,17 +78,26 @@ const connectRabbitMQ = async () => {
 const getChannel = () => channel;
 
 const closeRabbitMQ = async () => {
-  try {
-    if (channel) {
-      await channel.close();
-      channel = null;
+  const currentChannel = channel;
+  const currentConnection = connection;
+
+  channel = null;
+  connection = null;
+
+  if (currentChannel) {
+    try {
+      await currentChannel.close();
+    } catch (error) {
+      console.log("RabbitMQ channel already closed");
     }
-    if (connection) {
-      await connection.close();
-      connection = null;
+  }
+
+  if (currentConnection) {
+    try {
+      await currentConnection.close();
+    } catch (error) {
+      console.log("RabbitMQ connection already closed");
     }
-  } catch (error) {
-    console.error("Error closing RabbitMQ:", error.message);
   }
 };
 
